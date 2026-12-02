@@ -1,4 +1,3 @@
-
 {
   "name": "STUDY LOG",
   "short_name": "STUDY LOG",
@@ -8,5 +7,13 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#17191d",
-  "theme_color": "#17191d"
+  "theme_color": "#17191d",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
