@@ -81,7 +81,6 @@ nav button.active{background:#737e8c;color:#111}
 <h2 id="todayTotal">0分</h2>
 <b>選択した週の勉強時間</b>
 <h2 id="weekTotal">0分</h2>
-
 <div class="week-nav">
 <button id="prevWeek">← 前の週</button>
 <span id="weekLabel"></span>
@@ -188,1002 +187,604 @@ nav button.active{background:#737e8c;color:#111}
 </div>
 
 <script>
-const DEFAULT_SUBJECTS=["国語","数学","英語","理科","社会","その他"];
-const KEY="study_log_v1";
-const SUBJECT_KEY="study_subjects_v1";
+ const $ = id => document.getElementById(id);
 
-let data;
-try{
- data=JSON.parse(localStorage.getItem(KEY))||{sessions:[],active:null};
-}catch(e){
- data={sessions:[],active:null};
-}
-if(!Array.isArray(data.sessions))data.sessions=[];
-data.sessions.forEach(s=>{
- if(!s.id)s.id="session_"+Date.now()+"_"+Math.random().toString(36).slice(2);
+let subjects = JSON.parse(localStorage.getItem("study_subjects_v1") || '["数学","英語","国語","理科","社会"]');
+
+let data = JSON.parse(localStorage.getItem("study_log_v1") || '{"sessions":[],"active":null}');
+
+let weekOffset = 0;
+let editingId = null;
+
+data.sessions = data.sessions || [];
+
+data.sessions.forEach(s => {
+  if (!s.id) s.id = Date.now() + Math.random();
 });
-if(!("active" in data))data.active=null;
 
-let subjects;
-try{
- subjects=JSON.parse(localStorage.getItem(SUBJECT_KEY))||[...DEFAULT_SUBJECTS];
-}catch(e){
- subjects=[...DEFAULT_SUBJECTS];
-}
-if(!Array.isArray(subjects))subjects=[...DEFAULT_SUBJECTS];
-
-let selected=data.active?.subject||"";
-let editingId=null;
-let weekOffset=0;
-
-const $=id=>document.getElementById(id);
-const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
-const saveSubjects=()=>localStorage.setItem(SUBJECT_KEY,JSON.stringify(subjects));
-const pad=n=>String(n).padStart(2,"0");
-
-const fmt=ms=>{
- let s=Math.floor(ms/1000);
- return pad(Math.floor(s/3600))+":"+pad(Math.floor(s%3600/60))+":"+pad(s%60);
-};
-
-const dayKey=d=>{
- let x=new Date(d);
- return x.getFullYear()+"-"+pad(x.getMonth()+1)+"-"+pad(x.getDate());
-};
-
-const startWeek=()=>{
- let d=new Date();
- d.setHours(0,0,0,0);
- d.setDate(d.getDate()-((d.getDay()+6)%7));
- d.setDate(d.getDate()+weekOffset*7);
- return d;
-};
-
-const duration=s=>Math.max(0,s.end-s.start);
-const mins=ms=>Math.floor(ms/60000)+"分";
-
-const allSessions=()=>{
- let a=[...data.sessions];
- if(data.active)a.push({...data.active,end:Date.now()});
- return a;
-};
-
-const total=arr=>arr.reduce((n,s)=>n+duration(s),0);
-
-function finish(){
- if(!data.active)return;
- data.sessions.push({
-  ...data.active,
-  id:"session_"+Date.now()+"_"+Math.random().toString(36).slice(2),
-  end:Date.now()
- });
- data.active=null;
- save();
+function save(){
+  localStorage.setItem("study_log_v1", JSON.stringify(data));
+  localStorage.setItem("study_subjects_v1", JSON.stringify(subjects));
 }
 
-function start(name){
- data.active={subject:name,start:Date.now()};
- selected=name;
- save();
- render();
+function pad(n){
+  return String(n).padStart(2,"0");
 }
 
-function switchSubject(name){
- if(data.active?.subject===name)return;
- finish();
- start(name);
+function dayKey(date){
+  return date.getFullYear()+"-"+pad(date.getMonth()+1)+"-"+pad(date.getDate());
+}
+
+function dateFromKey(key){
+  const [y,m,d] = key.split("-").map(Number);
+  return new Date(y,m-1,d);
+}
+
+function duration(s){
+  return Math.max(0, new Date(s.end)-new Date(s.start));
+}
+
+function mins(ms){
+  const total = Math.floor(ms/60000);
+  const h = Math.floor(total/60);
+  const m = total%60;
+  if(h>0) return h+"時間"+m+"分";
+  return m+"分";
+}
+
+function formatTime(date){
+  return pad(date.getHours())+":"+pad(date.getMinutes());
+}
+
+function startWeek(){
+  let d = new Date();
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate()-((d.getDay()+6)%7));
+  d.setDate(d.getDate()+weekOffset*7);
+  return d;
+}
+
+function sessionsForDay(key){
+  return data.sessions.filter(s => dayKey(new Date(s.start))===key);
+}
+
+function totalFor(sessions){
+  return sessions.reduce((sum,s)=>sum+duration(s),0);
 }
 
 function renderSubjects(){
- $("subjects").innerHTML="";
- subjects.forEach(name=>{
-  let b=document.createElement("button");
-  b.textContent=name;
-  b.className=data.active?.subject===name?"selected":"";
-  b.onclick=()=>switchSubject(name);
-  $("subjects").appendChild(b);
- });
+  $("subjects").innerHTML = "";
+
+  subjects.forEach(name=>{
+    const b = document.createElement("button");
+    b.textContent = name;
+
+    if(data.active && data.active.subject===name){
+      b.classList.add("selected");
+    }
+
+    b.onclick = ()=>switchSubject(name);
+    $("subjects").appendChild(b);
+  });
+}
+
+function switchSubject(name){
+  if(data.active && data.active.subject===name){
+    finish();
+    return;
+  }
+
+  if(data.active) finish();
+
+  data.active = {
+    subject:name,
+    start:new Date().toISOString()
+  };
+
+  save();
+  render();
+}
+
+function finish(){
+  if(!data.active) return;
+
+  const end = new Date().toISOString();
+
+  data.sessions.push({
+    id:Date.now()+Math.random(),
+    subject:data.active.subject,
+    start:data.active.start,
+    end:end
+  });
+
+  data.active = null;
+  save();
+  render();
+}
+
+$("toggle").onclick = ()=>{
+  if(data.active){
+    finish();
+  }
+};
+
+function renderTimer(){
+  let elapsed = 0;
+
+  if(data.active){
+    elapsed = Date.now()-new Date(data.active.start).getTime();
+
+    $("current").textContent = data.active.subject+" を計測中";
+    $("toggle").textContent = "STOP";
+  }else{
+    $("current").textContent = "計測していません";
+    $("toggle").textContent = "STOP";
+  }
+
+  const sec = Math.floor(elapsed/1000);
+  const h = Math.floor(sec/3600);
+  const m = Math.floor((sec%3600)/60);
+  const s = sec%60;
+
+  $("timer").textContent = pad(h)+":"+pad(m)+":"+pad(s);
+}
+
+function renderToday(){
+  const key = dayKey(new Date());
+  const list = sessionsForDay(key);
+  const totals = {};
+
+  list.forEach(s=>{
+    totals[s.subject] = (totals[s.subject]||0)+duration(s);
+  });
+
+  $("today").innerHTML = "";
+
+  Object.keys(totals).forEach(name=>{
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const left = document.createElement("span");
+    left.textContent = name;
+
+    const right = document.createElement("b");
+    right.textContent = mins(totals[name]);
+
+    row.append(left,right);
+    $("today").appendChild(row);
+  });
+
+  if(Object.keys(totals).length===0){
+    $("today").textContent = "まだ記録がありません";
+  }
+}
+ function renderDaily(){
+  const weekStart = startWeek();
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate()+7);
+
+  const weekSessions = data.sessions.filter(s=>{
+    const d = new Date(s.start);
+    return d>=weekStart && d<weekEnd;
+  });
+
+  $("todayTotal").textContent = mins(totalFor(sessionsForDay(dayKey(new Date()))));
+  $("weekTotal").textContent = mins(totalFor(weekSessions));
+
+  const end = new Date(weekEnd);
+  end.setDate(end.getDate()-1);
+
+  $("weekLabel").textContent =
+    dayKey(weekStart)+" ～ "+dayKey(end);
+
+  $("days").innerHTML = "";
+
+  for(let i=0;i<7;i++){
+    const d = new Date(weekStart);
+    d.setDate(d.getDate()+i);
+
+    const key = dayKey(d);
+    const daySessions = sessionsForDay(key);
+    const totals = {};
+
+    daySessions.forEach(s=>{
+      totals[s.subject] = (totals[s.subject]||0)+duration(s);
+    });
+
+    const card = document.createElement("div");
+    card.className = "day-card";
+
+    const heading = document.createElement("div");
+    heading.className = "day-heading";
+
+    const dateText = document.createElement("span");
+    dateText.textContent =
+      key+" ("+["日","月","火","水","木","金","土"][d.getDay()]+")";
+
+    const totalText = document.createElement("span");
+    totalText.className = "day-total";
+    totalText.textContent = mins(totalFor(daySessions));
+
+    heading.append(dateText,totalText);
+    card.appendChild(heading);
+
+    if(daySessions.length===0){
+      const empty = document.createElement("div");
+      empty.className = "small";
+      empty.textContent = "記録なし";
+      card.appendChild(empty);
+    }else{
+      const names = [...new Set([...subjects,...Object.keys(totals)])];
+
+      names.forEach(name=>{
+        const row = document.createElement("div");
+        row.className = "day-subject";
+
+        const subjectName = document.createElement("span");
+        subjectName.textContent = name;
+
+        const time = document.createElement("b");
+        time.textContent = mins(totals[name]||0);
+
+        row.append(subjectName,time);
+        card.appendChild(row);
+      });
+    }
+
+    $("days").appendChild(card);
+  }
+}
+
+function renderGraph(){
+  const weekStart = startWeek();
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate()+7);
+
+  const list = data.sessions.filter(s=>{
+    const d = new Date(s.start);
+    return d>=weekStart && d<weekEnd;
+  });
+
+  const totals = {};
+
+  list.forEach(s=>{
+    totals[s.subject] = (totals[s.subject]||0)+duration(s);
+  });
+
+  $("charts").innerHTML = "";
+
+  const max = Math.max(1,...Object.values(totals));
+
+  subjects.forEach(name=>{
+    const value = totals[name]||0;
+
+    const row = document.createElement("div");
+    row.style.margin = "16px 0";
+
+    const label = document.createElement("div");
+    label.className = "row";
+
+    const left = document.createElement("span");
+    left.textContent = name;
+
+    const right = document.createElement("b");
+    right.textContent = mins(value);
+
+    label.append(left,right);
+
+    const bar = document.createElement("div");
+    bar.className = "bar";
+
+    const fill = document.createElement("div");
+    fill.className = "fill";
+    fill.style.width = (value/max*100)+"%";
+
+    bar.appendChild(fill);
+    row.append(label,bar);
+    $("charts").appendChild(row);
+  });
 }
 
 function renderManage(){
- const list=$("manageList");
- list.innerHTML="";
+  $("manageList").innerHTML = "";
 
- subjects.forEach(name=>{
-  const row=document.createElement("div");
-  row.className="row";
+  subjects.forEach((name,index)=>{
+    const row = document.createElement("div");
+    row.className = "row";
 
-  const label=document.createElement("span");
-  label.textContent=name;
+    const label = document.createElement("span");
+    label.textContent = name;
 
-  const actions=document.createElement("div");
-  actions.className="actions";
+    const actions = document.createElement("div");
+    actions.className = "actions";
 
-  const edit=document.createElement("button");
-  edit.textContent="名前変更";
-  edit.onclick=()=>{
-   const newName=prompt("新しい教科名を入力してください",name);
-   if(newName===null)return;
-   const trimmed=newName.trim();
-   if(!trimmed)return alert("教科名を入力してください。");
-   if(subjects.includes(trimmed))return alert("同じ名前の教科がすでにあります。");
+    const rename = document.createElement("button");
+    rename.textContent = "変更";
+    rename.onclick = ()=>{
+      const next = prompt("新しい教科名",name);
+      if(!next || !next.trim()) return;
 
-   subjects=subjects.map(s=>s===name?trimmed:s);
-   data.sessions.forEach(s=>{if(s.subject===name)s.subject=trimmed;});
-   if(data.active?.subject===name)data.active.subject=trimmed;
-   if(selected===name)selected=trimmed;
+      const value = next.trim();
+      subjects[index] = value;
 
-   save();
-   saveSubjects();
-   render();
-  };
+      save();
+      render();
+    };
 
-  const del=document.createElement("button");
-  del.textContent="削除";
-  del.onclick=()=>{
-   if(!confirm("「"+name+"」を教科一覧から削除しますか？\n過去の勉強記録は残ります。"))return;
-   if(data.active?.subject===name)finish();
-   subjects=subjects.filter(s=>s!==name);
-   if(selected===name)selected="";
-   save();
-   saveSubjects();
-   render();
-  };
+    const remove = document.createElement("button");
+    remove.textContent = "削除";
+    remove.onclick = ()=>{
+      if(!confirm(name+"を教科一覧から削除しますか？")) return;
 
-  actions.append(edit,del);
-  row.append(label,actions);
-  list.appendChild(row);
- });
-}
+      subjects.splice(index,1);
+      save();
+      render();
+    };
 
-function renderManualSubjectOptions(){
- const select=$("manualSubject");
- const previous=select.value;
- select.innerHTML="";
- subjects.forEach(name=>{
-  const option=document.createElement("option");
-  option.value=name;
-  option.textContent=name;
-  select.appendChild(option);
- });
- if(subjects.includes(previous))select.value=previous;
-}
-
-function renderRecords(){
- const list=$("recordList");
- list.innerHTML="";
-
- const records=[...data.sessions].sort((a,b)=>b.start-a.start);
-
- if(records.length===0){
-  list.textContent="勉強記録はまだありません。";
-  return;
- }
-
- records.forEach(session=>{
-  const item=document.createElement("div");
-  item.className="record";
-
-  const title=document.createElement("div");
-  title.className="record-title";
-  title.textContent=session.subject;
-
-  const detail=document.createElement("div");
-  detail.className="record-detail";
-  const d=new Date(session.start);
-  const e=new Date(session.end);
-  detail.textContent=
-   d.getFullYear()+"/"+pad(d.getMonth()+1)+"/"+pad(d.getDate())+
-   "  "+pad(d.getHours())+":"+pad(d.getMinutes())+
-   " ～ "+pad(e.getHours())+":"+pad(e.getMinutes())+
-   "（"+mins(duration(session))+"）";
-
-  const actions=document.createElement("div");
-  actions.className="actions";
-
-  const edit=document.createElement("button");
-  edit.textContent="編集";
-  edit.onclick=()=>editRecord(session.id);
-
-  const del=document.createElement("button");
-  del.textContent="削除";
-  del.onclick=()=>{
-   if(!confirm("この勉強記録を削除しますか？"))return;
-   data.sessions=data.sessions.filter(s=>s.id!==session.id);
-   save();
-   render();
-  };
-
-  actions.append(edit,del);
-  item.append(title,detail,actions);
-  list.appendChild(item);
- });
-}
-
-function editRecord(id){
- const session=data.sessions.find(s=>s.id===id);
- if(!session)return;
-
- editingId=id;
- const d=new Date(session.start);
- const e=new Date(session.end);
-
- $("editDate").value=dayKey(d);
- $("editSubject").value=session.subject;
- $("editStart").value=pad(d.getHours())+":"+pad(d.getMinutes());
- $("editEnd").value=pad(e.getHours())+":"+pad(e.getMinutes());
- $("editPanel").classList.remove("hidden");
-}
-
-function render(){
- let now=Date.now();
- let sessions=allSessions();
- let today=dayKey(now);
- let todays=sessions.filter(s=>dayKey(s.start)===today);
-
- let weekStart=startWeek().getTime();
- let weekEnd=weekStart+7*24*60*60*1000;
- let weekly=sessions.filter(s=>s.start>=weekStart&&s.start<weekEnd);
-
- let weekStartDate=new Date(weekStart);
- let weekEndDate=new Date(weekEnd-1);
- let active=data.active;
-
- $("date").textContent=new Date().toLocaleDateString("ja-JP");
- $("timer").textContent=active?fmt(now-active.start):"00:00:00";
- $("current").textContent=active?active.subject+" を勉強中":"計測していません";
- $("toggle").textContent=active?"STOP":"START";
-
- $("weekLabel").textContent=
-  weekStartDate.getFullYear()+"/"+
-  (weekStartDate.getMonth()+1)+"/"+
-  weekStartDate.getDate()+" ～ "+
-  (weekEndDate.getMonth()+1)+"/"+
-  weekEndDate.getDate();
-
- $("nextWeek").disabled=weekOffset>=0;
-
- renderSubjects();
- renderManage();
- renderManualSubjectOptions();
- renderRecords();
-
- let todayNames=[...new Set([...subjects,...todays.map(s=>s.subject)])];
- let bySubject={};
- todays.forEach(s=>bySubject[s.subject]=(bySubject[s.subject]||0)+duration(s));
-
- $("today").innerHTML="";
- todayNames.forEach(name=>{
-  const row=document.createElement("div");
-  row.className="row";
-  const label=document.createElement("span");
-  label.textContent=name;
-  const value=document.createElement("b");
-  value.textContent=mins(bySubject[name]||0);
-  row.append(label,value);
-  $("today").appendChild(row);
- });
-
- $("todayTotal").textContent=mins(total(todays));
- $("weekTotal").textContent=mins(total(weekly));
-
- // 選択した週の日ごとの科目別記録
- $("days").innerHTML="";
-
- for(let i=0;i<7;i++){
-  let d=new Date(weekStart);
-  d.setDate(d.getDate()+i);
-  let key=dayKey(d);
-
-  let daySessions=sessions.filter(s=>dayKey(s.start)===key);
-  let subjectTotals={};
-
-  daySessions.forEach(s=>{
-   subjectTotals[s.subject]=(subjectTotals[s.subject]||0)+duration(s);
+    actions.append(rename,remove);
+    row.append(label,actions);
+    $("manageList").appendChild(row);
   });
 
-  let card=document.createElement("div");
-  card.className="day-card";
+  $("manualSubject").innerHTML = "";
 
-  let heading=document.createElement("div");
-  heading.className="day-heading";
-
-  let dateLabel=document.createElement("span");
-  dateLabel.textContent=
-   (d.getMonth()+1)+"/"+d.getDate()+
-   "（"+["日","月","火","水","木","金","土"][d.getDay()]+"）";
-
-  let dayTotal=document.createElement("span");
-  dayTotal.className="day-total";
-  dayTotal.textContent="合計 "+mins(total(daySessions));
-
-  heading.append(dateLabel,dayTotal);
-  card.appendChild(heading);
-
-  let names=[...new Set([...subjects,...Object.keys(subjectTotals)])];
-
-  if(daySessions.length===0){
-   let empty=document.createElement("div");
-   empty.className="notice";
-   empty.textContent="記録なし";
-   card.appendChild(empty);
-  }else{
-   names.forEach(name=>{
-    let row=document.createElement("div");
-    row.className="day-subject";
-
-    let label=document.createElement("span");
-    label.textContent=name;
-
-    let value=document.createElement("b");
-    value.textContent=mins(subjectTotals[name]||0);
-
-    row.append(label,value);
-    card.appendChild(row);
-   });
-  }
-
-  $("days").appendChild(card);
- }
-
- // 週の科目別グラフ
- let totals={};
- weekly.forEach(s=>totals[s.subject]=(totals[s.subject]||0)+duration(s));
-
- let graphNames=[...new Set([...subjects,...Object.keys(totals)])];
- let max=Math.max(1,...Object.values(totals));
-
- $("charts").innerHTML="";
- graphNames.forEach(name=>{
-  let value=totals[name]||0;
-  const wrap=document.createElement("div");
-  wrap.style.margin="17px 0";
-
-  const row=document.createElement("div");
-  row.className="row";
-
-  const label=document.createElement("span");
-  label.textContent=name;
-
-  const amount=document.createElement("b");
-  amount.textContent=mins(value);
-
-  row.append(label,amount);
-
-  const bar=document.createElement("div");
-  bar.className="bar";
-
-  const fill=document.createElement("div");
-  fill.className="fill";
-  fill.style.width=(value/max*100)+"%";
-
-  bar.appendChild(fill);
-  wrap.append(row,bar);
-  $("charts").appendChild(wrap);
- });
+  subjects.forEach(name=>{
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    $("manualSubject").appendChild(option);
+  });
 }
 
-$("prevWeek").onclick=()=>{
- weekOffset--;
- render();
-};
+$("addSubject").onclick = ()=>{
+  const name = prompt("追加する教科名");
+  if(!name || !name.trim()) return;
 
-$("nextWeek").onclick=()=>{
- if(weekOffset<0){
-  weekOffset++;
+  if(subjects.includes(name.trim())){
+    alert("同じ教科がすでにあります");
+    return;
+  }
+
+  subjects.push(name.trim());
+  save();
   render();
- }
 };
+ function renderRecords(){
+  $("recordList").innerHTML = "";
 
-$("toggle").onclick=()=>{
- if(data.active){
-  finish();
-  render();
- }else if(selected&&subjects.includes(selected)){
-  start(selected);
- }else if(subjects.length){
-  switchSubject(subjects[0]);
- }else{
-  alert("先に教科を追加してください。");
- }
-};
-
-$("addSubject").onclick=()=>{
- const name=prompt("追加する教科名を入力してください");
- if(name===null)return;
- const trimmed=name.trim();
- if(!trimmed)return alert("教科名を入力してください。");
- if(subjects.includes(trimmed))return alert("同じ名前の教科がすでにあります。");
- subjects.push(trimmed);
- saveSubjects();
- render();
-};
-
-$("addRecord").onclick=()=>{
- const date=$("manualDate").value;
- const subject=$("manualSubject").value;
- const startValue=$("manualStart").value;
- const endValue=$("manualEnd").value;
-
- if(!date||!subject||!startValue||!endValue){
-  alert("日付・教科・開始時刻・終了時刻を入力してください。");
-  return;
- }
-
- const startTime=new Date(date+"T"+startValue+":00").getTime();
- const endTime=new Date(date+"T"+endValue+":00").getTime();
-
- if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
-  alert("終了時刻は開始時刻より後にしてください。");
-  return;
- }
-
- if(endTime>Date.now()){
-  alert("未来の時刻は記録できません。");
-  return;
- }
-
- data.sessions.push({
-  id:"manual_"+Date.now()+"_"+Math.random().toString(36).slice(2),
-  subject,
-  start:startTime,
-  end:endTime,
-  manual:true
- });
-
- save();
- $("manualDate").value=dayKey(new Date());
- $("manualStart").value="12:00";
- $("manualEnd").value="14:00";
- render();
- alert("勉強記録を追加しました！");
-};
-
-$("saveEdit").onclick=()=>{
- const session=data.sessions.find(s=>s.id===editingId);
- if(!session)return;
-
- const date=$("editDate").value;
- const subject=$("editSubject").value.trim();
- const startValue=$("editStart").value;
- const endValue=$("editEnd").value;
-
- if(!date||!subject||!startValue||!endValue){
-  alert("すべての項目を入力してください。");
-  return;
- }
-
- const startTime=new Date(date+"T"+startValue+":00").getTime();
- const endTime=new Date(date+"T"+endValue+":00").getTime();
-
- if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
-  alert("終了時刻は開始時刻より後にしてください。");
-  return;
- }
-
- if(endTime>Date.now()){
-  alert("未来の時刻は記録できません。");
-  return;
- }
-
- session.subject=subject;
- session.start=startTime;
- session.end=endTime;
-
- editingId=null;
- $("editPanel").classList.add("hidden");
-
- save();
- render();
- alert("記録を更新しました！");
-};
-
-$("cancelEdit").onclick=()=>{
- editingId=null;
- $("editPanel").classList.add("hidden");
-};
-
-$("backupBtn").onclick=()=>{
- try{
-  const backup={
-   app:"STUDY LOG",
-   version:1,
-   createdAt:new Date().toISOString(),
-   data:data,
-   subjects:subjects
-  };
-
-  const blob=new Blob(
-   [JSON.stringify(backup,null,2)],
-   {type:"application/json"}
+  const list = [...data.sessions].sort((a,b)=>
+    new Date(b.start)-new Date(a.start)
   );
 
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download="STUDY_LOG_backup_"+dayKey(new Date())+".json";
-  a.click();
-  URL.revokeObjectURL(url);
-
-  alert("バックアップを保存しました！");
- }catch(e){
-  alert("バックアップに失敗しました。");
- }
-};
-
-$("restoreBtn").onclick=()=>{
- $("backupFile").click();
-};
-
-$("backupFile").onchange=e=>{
- const file=e.target.files[0];
- if(!file)return;
-
- const reader=new FileReader();
-
- reader.onload=()=>{
-  try{
-   const backup=JSON.parse(reader.result);
-
-   if(
-    backup.app!=="STUDY LOG"||
-    backup.version!==1||
-    !Array.isArray(backup.subjects)||
-    !backup.data||
-    !Array.isArray(backup.data.sessions)
-   ){
-    throw new Error("形式が違います");
-   }
-
-   const validSubjects=backup.subjects.every(
-    s=>typeof s==="string"&&s.trim().length>0
-   );
-
-   const uniqueSubjects=new Set(backup.subjects);
-
-   const validSessions=backup.data.sessions.every(s=>
-    s&&
-    typeof s.subject==="string"&&
-    Number.isFinite(s.start)&&
-    Number.isFinite(s.end)&&
-    s.end>s.start&&
-    (s.manual===undefined||typeof s.manual==="boolean")
-   );
-
-   const active=backup.data.active;
-   const validActive=
-    active===null||
-    (
-     active&&
-     typeof active.subject==="string"&&
-     Number.isFinite(active.start)
-    );
-
-   if(
-    !validSubjects||
-    uniqueSubjects.size!==backup.subjects.length||
-    !validSessions||
-    !validActive
-   ){
-    throw new Error("データが正しくありません");
-   }
-
-   if(!confirm(
-    "現在の勉強記録と教科一覧を、バックアップの内容に置き換えます。\n\n復元してもよろしいですか？"
-   )){
-    e.target.value="";
+  if(list.length===0){
+    $("recordList").textContent = "記録がありません";
     return;
-   }
+  }
 
-   const newData={
-    sessions:backup.data.sessions,
-    active:backup.data.active
-   };
+  list.forEach(s=>{
+    const start = new Date(s.start);
+    const end = new Date(s.end);
 
-   localStorage.setItem(KEY,JSON.stringify(newData));
-   localStorage.setItem(SUBJECT_KEY,JSON.stringify(backup.subjects));
+    const item = document.createElement("div");
+    item.className = "record";
 
-   data=newData;
-   subjects=[..actions=document.createElement("div");
-  actions.className="actions";
+    const title = document.createElement("div");
+    title.className = "record-title";
+    title.textContent = s.subject;
 
-  const edit=document.createElement("button");
-  edit.textContent="編集";
-  edit.onclick=()=>editRecord(session.id);
+    const detail = document.createElement("div");
+    detail.className = "record-detail";
+    detail.textContent =
+      dayKey(start)+"  "+formatTime(start)+" ～ "+formatTime(end)+
+      " ／ "+mins(duration(s));
 
-  const del=document.createElement("button");
-  del.textContent="削除";
-  del.onclick=()=>{
-   if(!confirm("この勉強記録を削除しますか？"))return;
-   data.sessions=data.sessions.filter(s=>s.id!==session.id);
-   save();
-   render();
-  };
+    const actions = document.createElement("div");
+    actions.className = "actions";
 
-  actions.append(edit,del);
-  item.append(title,detail,actions);
-  list.appendChild(item);
- });
+    const edit = document.createElement("button");
+    edit.textContent = "編集";
+    edit.onclick = ()=>editRecord(s.id);
+
+    const remove = document.createElement("button");
+    remove.textContent = "削除";
+    remove.onclick = ()=>{
+      if(!confirm("この記録を削除しますか？")) return;
+
+      data.sessions = data.sessions.filter(x=>x.id!==s.id);
+      save();
+      render();
+    };
+
+    actions.append(edit,remove);
+    item.append(title,detail,actions);
+    $("recordList").appendChild(item);
+  });
 }
 
 function editRecord(id){
- const session=data.sessions.find(s=>s.id===id);
- if(!session)return;
+  const s = data.sessions.find(x=>x.id===id);
+  if(!s) return;
 
- editingId=id;
+  editingId = id;
 
- const d=new Date(session.start);
- const e=new Date(session.end);
+  const start = new Date(s.start);
+  const end = new Date(s.end);
 
- $("editDate").value=dayKey(d);
- $("editSubject").value=session.subject;
- $("editStart").value=pad(d.getHours())+":"+pad(d.getMinutes());
- $("editEnd").value=pad(e.getHours())+":"+pad(e.getMinutes());
+  $("editDate").value = dayKey(start);
+  $("editSubject").value = s.subject;
+  $("editStart").value = formatTime(start);
+  $("editEnd").value = formatTime(end);
 
- $("editPanel").classList.remove("hidden");
-}
- 
-
-function render(){
- let now=Date.now();
- let sessions=allSessions();
- let today=dayKey(now);
- let todays=sessions.filter(s=>dayKey(s.start)===today);
- let weekStart=startWeek().getTime();
-let weekEnd=weekStart+7*24*60*60*1000;
-let weekly=sessions.filter(s=>s.start>=weekStart&&s.start<weekEnd);
- let active=data.active;
- let weekStartDate=new Date(weekStart);
-let weekEndDate=new Date(weekEnd-1);
-
-$("weekLabel").textContent=
- weekStartDate.getFullYear()+"/"+
- (weekStartDate.getMonth()+1)+"/"+
- weekStartDate.getDate()+" ～ "+
- (weekEndDate.getMonth()+1)+"/"+
- weekEndDate.getDate();
-
- $("date").textContent=new Date().toLocaleDateString("ja-JP");
- $("timer").textContent=active?fmt(now-active.start):"00:00:00";
- $("current").textContent=active?active.subject+" を勉強中":"計測していません";
- $("toggle").textContent=active?"STOP":"START";
-
- renderSubjects();
- renderManage();
- renderManualSubjectOptions();
- renderRecords();
-
- let todayNames=[...new Set([...subjects,...todays.map(s=>s.subject)])];
- let bySubject={};
- todays.forEach(s=>bySubject[s.subject]=(bySubject[s.subject]||0)+duration(s));
-
- $("today").innerHTML="";
- todayNames.forEach(name=>{
-  const row=document.createElement("div");
-  row.className="row";
-  const label=document.createElement("span");
-  label.textContent=name;
-  const value=document.createElement("b");
-  value.textContent=mins(bySubject[name]||0);
-  row.append(label,value);
-  $("today").appendChild(row);
- });
-
- $("todayTotal").textContent=mins(total(todays));
- $("weekTotal").textContent=mins(total(weekly));
-
-let days=[];
-for(let i=0;i<7;i++){
-  let d=new Date(weekStart);
-  d.setDate(d.getDate()+i);
-  let key=dayKey(d);
-  let sum=total(sessions.filter(s=>dayKey(s.start)===key));
-  days.push({label:(d.getMonth()+1)+"/"+d.getDate(),sum});
-}
- $("days").innerHTML=days.map(d=>
-  `<div class="row"><span>${d.label}</span><b>${mins(d.sum)}</b></div>`
- ).join("");
-
- let totals={};
- weekly.forEach(s=>totals[s.subject]=(totals[s.subject]||0)+duration(s));
- let graphNames=[...new Set([...subjects,...Object.keys(totals)])];
- let max=Math.max(1,...Object.values(totals));
-
- $("charts").innerHTML="";
- graphNames.forEach(name=>{
-  let value=totals[name]||0;
-  const wrap=document.createElement("div");
-  wrap.style.margin="17px 0";
-
-  const row=document.createElement("div");
-  row.className="row";
-  const label=document.createElement("span");
-  label.textContent=name;
-  const amount=document.createElement("b");
-  amount.textContent=mins(value);
-  row.append(label,amount);
-
-  const bar=document.createElement("div");
-  bar.className="bar";
-  const fill=document.createElement("div");
-  fill.className="fill";
-  fill.style.width=(value/max*100)+"%";
-  bar.appendChild(fill);
-  wrap.append(row,bar);
-  $("charts").appendChild(wrap);
- });
+  $("editPanel").classList.remove("hidden");
+  $("editPanel").scrollIntoView({behavior:"smooth"});
 }
 
- $("prevWeek").onclick=()=>{
- weekOffset--;
- render();
-};
+$("saveEdit").onclick = ()=>{
+  const s = data.sessions.find(x=>x.id===editingId);
+  if(!s) return;
 
-$("nextWeek").onclick=()=>{
- if(weekOffset<0){
-  weekOffset++;
-  render();
- }
-};
- 
-$("toggle").onclick=()=>{
- if(data.active){
-  finish();
-  render();
- }else if(selected&&subjects.includes(selected)){
-  start(selected);
- }else if(subjects.length){
-  switchSubject(subjects[0]);
- }else{
-  alert("先に教科を追加してください。");
- }
-};
+  const date = $("editDate").value;
+  const subject = $("editSubject").value.trim();
+  const start = $("editStart").value;
+  const end = $("editEnd").value;
 
-$("addSubject").onclick=()=>{
- const name=prompt("追加する教科名を入力してください");
- if(name===null)return;
- const trimmed=name.trim();
- if(!trimmed)return alert("教科名を入力してください。");
- if(subjects.includes(trimmed))return alert("同じ名前の教科がすでにあります。");
- subjects.push(trimmed);
- saveSubjects();
- render();
-};
-
-$("addRecord").onclick=()=>{
- const date=$("manualDate").value;
- const subject=$("manualSubject").value;
- const startValue=$("manualStart").value;
- const endValue=$("manualEnd").value;
-
- if(!date||!subject||!startValue||!endValue){
-  alert("日付・教科・開始時刻・終了時刻を入力してください。");
-  return;
- }
-
- const startTime=new Date(date+"T"+startValue+":00").getTime();
- const endTime=new Date(date+"T"+endValue+":00").getTime();
-
- if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
-  alert("終了時刻は開始時刻より後にしてください。");
-  return;
- }
-
- if(endTime>Date.now()){
-  alert("未来の時刻は記録できません。");
-  return;
- }
-
- data.sessions.push({
-  id:"manual_"+Date.now()+"_"+Math.random().toString(36).slice(2),
-  subject,
-  start:startTime,
-  end:endTime,
-  manual:true
- });
-
- save();
- $("manualDate").value=dayKey(new Date());
- $("manualStart").value="12:00";
- $("manualEnd").value="14:00";
- render();
- alert("勉強記録を追加しました！");
-};
-
- // 編集内容を保存
-$("saveEdit").onclick=()=>{
- const session=data.sessions.find(s=>s.id===editingId);
- if(!session)return;
-
- const date=$("editDate").value;
- const subject=$("editSubject").value.trim();
- const startValue=$("editStart").value;
- const endValue=$("editEnd").value;
-
- if(!date||!subject||!startValue||!endValue){
-  alert("すべての項目を入力してください。");
-  return;
- }
-
- const startTime=new Date(date+"T"+startValue+":00").getTime();
- const endTime=new Date(date+"T"+endValue+":00").getTime();
-
- if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
-  alert("終了時刻は開始時刻より後にしてください。");
-  return;
- }
-
- if(endTime>Date.now()){
-  alert("未来の時刻は記録できません。");
-  return;
- }
-
- session.subject=subject;
- session.start=startTime;
- session.end=endTime;
-
- editingId=null;
- $("editPanel").classList.add("hidden");
-
- save();
- render();
- alert("記録を更新しました！");
-};
-
-// 編集をキャンセル
-$("cancelEdit").onclick=()=>{
- editingId=null;
- $("editPanel").classList.add("hidden");
-};
-
-// バックアップを保存
-$("backupBtn").onclick=()=>{
- try{
-  const backup={
-   app:"STUDY LOG",
-   version:1,
-   createdAt:new Date().toISOString(),
-   data:data,
-   subjects:subjects
-  };
-
-  const blob=new Blob(
-   [JSON.stringify(backup,null,2)],
-   {type:"application/json"}
-  );
-
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download="STUDY_LOG_backup_"+dayKey(new Date())+".json";
-  a.click();
-  URL.revokeObjectURL(url);
-
-  alert("バックアップを保存しました！");
- }catch(e){
-  alert("バックアップに失敗しました。");
- }
-};
-
-// 復元するファイルを選択
-$("restoreBtn").onclick=()=>{
- $("backupFile").click();
-};
-
-// ファイルを読み込んで復元
-$("backupFile").onchange=e=>{
- const file=e.target.files[0];
- if(!file)return;
-
- const reader=new FileReader();
-
- reader.onload=()=>{
-  try{
-   const backup=JSON.parse(reader.result);
-
-   if(
-    backup.app!=="STUDY LOG"||
-    backup.version!==1||
-    !Array.isArray(backup.subjects)||
-    !backup.data||
-    !Array.isArray(backup.data.sessions)
-   ){
-    throw new Error("形式が違います");
-   }
-
-   const validSubjects=backup.subjects.every(
-    s=>typeof s==="string"&&s.trim().length>0
-   );
-
-   const uniqueSubjects=new Set(backup.subjects);
-
-   const validSessions=backup.data.sessions.every(s=>
-    s&&
-    typeof s.subject==="string"&&
-    Number.isFinite(s.start)&&
-    Number.isFinite(s.end)&&
-    s.end>s.start&&
-    (s.manual===undefined||typeof s.manual==="boolean")
-   );
-
-   const active=backup.data.active;
-   const validActive=
-    active===null||
-    (
-     active&&
-     typeof active.subject==="string"&&
-     Number.isFinite(active.start)
-    );
-
-   if(
-    !validSubjects||
-    uniqueSubjects.size!==backup.subjects.length||
-    !validSessions||
-    !validActive
-   ){
-    throw new Error("データが正しくありません");
-   }
-
-   if(!confirm(
-    "現在の勉強記録と教科一覧を、バックアップの内容に置き換えます。\n\n復元してもよろしいですか？"
-   )){
-    e.target.value="";
+  if(!date || !subject || !start || !end){
+    alert("すべて入力してください");
     return;
-   }
-
-   const newData={
-    sessions:backup.data.sessions,
-    active:backup.data.active
-   };
-
-   try{
-    localStorage.setItem(KEY,JSON.stringify(newData));
-    localStorage.setItem(SUBJECT_KEY,JSON.stringify(backup.subjects));
-   }catch(err){
-    throw new Error("保存できませんでした");
-   }
-
-   data=newData;
-   subjects=[...backup.subjects];
-   selected=data.active?.subject||"";
-
-   render();
-   alert("バックアップを復元しました！");
-  }catch(err){
-   alert("復元できませんでした。\n正しいバックアップファイルか確認してください。");
   }
 
-  e.target.value="";
- };
+  const startDate = new Date(date+"T"+start+":00");
+  const endDate = new Date(date+"T"+end+":00");
 
- reader.onerror=()=>{
-  alert("ファイルを読み込めませんでした。");
-  e.target.value="";
- };
+  if(endDate<=startDate){
+    alert("終了時刻は開始時刻より後にしてください");
+    return;
+  }
 
- reader.readAsText(file);
+  s.subject = subject;
+  s.start = startDate.toISOString();
+  s.end = endDate.toISOString();
+
+  save();
+  $("editPanel").classList.add("hidden");
+  editingId = null;
+  render();
 };
 
-  
-document.querySelectorAll("nav button").forEach(b=>{
- b.onclick=()=>{
-  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
-  b.classList.add("active");
-  ["home","daily","graph","manage","records"].forEach(id=>
-   $(id).classList.toggle("hidden",id!==b.dataset.tab)
-  );
+$("cancelEdit").onclick = ()=>{
+  $("editPanel").classList.add("hidden");
+  editingId = null;
+};
+
+$("addRecord").onclick = ()=>{
+  const date = $("manualDate").value;
+  const subject = $("manualSubject").value;
+  const start = $("manualStart").value;
+  const end = $("manualEnd").value;
+
+  if(!date || !subject || !start || !end){
+    alert("すべて入力してください");
+    return;
+  }
+
+  const startDate = new Date(date+"T"+start+":00");
+  const endDate = new Date(date+"T"+end+":00");
+
+  if(endDate<=startDate){
+    alert("終了時刻は開始時刻より後にしてください");
+    return;
+  }
+
+  data.sessions.push({
+    id:Date.now()+Math.random(),
+    subject:subject,
+    start:startDate.toISOString(),
+    end:endDate.toISOString(),
+    manual:true
+  });
+
+  save();
   render();
- };
+  alert("記録を追加しました");
+};
+
+$("backupBtn").onclick = ()=>{
+  const backup = {
+    data:data,
+    subjects:subjects
+  };
+
+  const blob = new Blob(
+    [JSON.stringify(backup,null,2)],
+    {type:"application/json"}
+  );
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "study-log-backup.json";
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+$("restoreBtn").onclick = ()=>{
+  $("backupFile").click();
+};
+
+$("backupFile").onchange = async event=>{
+  const file = event.target.files[0];
+  if(!file) return;
+
+  try{
+    const backup = JSON.parse(await file.text());
+
+    if(!backup.data || !Array.isArray(backup.subjects)){
+      throw new Error("invalid");
+    }
+
+    if(!confirm("現在の記録をバックアップの内容に置き換えますか？")) return;
+
+    data = backup.data;
+    subjects = backup.subjects;
+
+    data.sessions = data.sessions || [];
+    data.sessions.forEach(s=>{
+      if(!s.id) s.id = Date.now()+Math.random();
+    });
+
+    save();
+    render();
+    alert("復元しました");
+  }catch(e){
+    alert("バックアップファイルを読み込めませんでした");
+  }
+
+  event.target.value = "";
+};
+
+document.querySelectorAll("nav button").forEach(button=>{
+  button.onclick = ()=>{
+    document.querySelectorAll("nav button").forEach(b=>
+      b.classList.remove("active")
+    );
+
+    button.classList.add("active");
+
+    document.querySelectorAll("section").forEach(section=>
+      section.classList.add("hidden")
+    );
+
+    $(button.dataset.tab).classList.remove("hidden");
+  };
 });
 
-$("manualDate").value=dayKey(new Date());
-render();
-setInterval(render,1000);
+$("prevWeek").onclick = ()=>{
+  weekOffset--;
+  render();
+};
 
- if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(console.error);
-  });
- }
- 
+$("nextWeek").onclick = ()=>{
+  if(weekOffset<0){
+    weekOffset++;
+    render();
+  }
+};
+
+function render(){
+  $("date").textContent = new Date().toLocaleDateString("ja-JP");
+
+  renderSubjects();
+  renderTimer();
+  renderToday();
+  renderDaily();
+  renderGraph();
+  renderManage();
+  renderRecords();
+
+  $("manualDate").value = $("manualDate").value || dayKey(new Date());
+}
+
+save();
+render();
+setInterval(renderTimer,1000);
 </script>
