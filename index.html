@@ -387,7 +387,6 @@ function renderRecords(){
 }
 
 function editRecord(id){
-function editRecord(id){
  const session=data.sessions.find(s=>s.id===id);
  if(!session)return;
 
@@ -403,25 +402,7 @@ function editRecord(id){
 
  $("editPanel").classList.remove("hidden");
 }
- const startTime=new Date(dateValue+"T"+startValue+":00").getTime();
- const endTime=new Date(dateValue+"T"+endValue+":00").getTime();
-
- if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
-  alert("終了時刻は開始時刻より後にしてください。");
-  return;
- }
-
- if(!subjectValue.trim()){
-  alert("教科名を入力してください。");
-  return;
- }
-
- session.subject=subjectValue.trim();
- session.start=startTime;
- session.end=endTime;
- save();
- render();
-}
+ 
 
 function render(){
  let now=Date.now();
