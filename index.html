@@ -127,7 +127,7 @@ nav button.active{background:#737e8c;color:#111}
 
 <div class="panel">
 <b>追加した記録の一覧</b>
-<div class="notice">手動で追加した記録だけ編集・削除できます。</div>
+<div class="notice">手動入力・ストップウォッチの両方の記録を編集・削除できます。</div>
 
 <div id="recordList"></div>
 </div>
@@ -157,6 +157,9 @@ try{
  data={sessions:[],active:null};
 }
 if(!Array.isArray(data.sessions))data.sessions=[];
+ data.sessions.forEach(s=>{
+ if(!s.id)s.id="session_"+Date.now()+"_"+Math.random().toString(36).slice(2);
+});
 if(!("active" in data))data.active=null;
 
 let subjects;
@@ -204,7 +207,11 @@ const total=arr=>arr.reduce((n,s)=>n+duration(s),0);
 
 function finish(){
  if(!data.active)return;
- data.sessions.push({...data.active,end:Date.now()});
+ data.sessions.push({
+ ...data.active,
+ id:"session_"+Date.now()+"_"+Math.random().toString(36).slice(2),
+ end:Date.now()
+});
  data.active=null;
  save();
 }
@@ -302,8 +309,7 @@ function renderRecords(){
  list.innerHTML="";
 
  const manual=data.sessions
-  .filter(s=>s.manual===true)
-  .sort((a,b)=>b.start-a.start);
+ .sort((a,b)=>b.start-a.start);
 
  if(manual.length===0){
   list.textContent="手動で追加した記録はまだありません。";
