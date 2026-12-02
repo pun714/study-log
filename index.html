@@ -74,6 +74,11 @@ nav button.active{background:#737e8c;color:#111}
 <h2 id="todayTotal">0分</h2>
 <b>今週の勉強時間</b>
 <h2 id="weekTotal">0分</h2>
+ <div class="week-nav">
+  <button id="prevWeek">← 前の週</button>
+  <span id="weekLabel"></span>
+  <button id="nextWeek">次の週 →</button>
+ </div>
 </div>
 <div class="panel">
 <b>日ごとの記録</b>
@@ -201,6 +206,7 @@ if(!Array.isArray(subjects))subjects=[...DEFAULT_SUBJECTS];
 
 let selected=data.active?.subject||"";
  let editingId=null;
+ let weekOffset=0;
 
 const $=id=>document.getElementById(id);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
@@ -221,9 +227,9 @@ const startWeek=()=>{
  let d=new Date();
  d.setHours(0,0,0,0);
  d.setDate(d.getDate()-((d.getDay()+6)%7));
+ d.setDate(d.getDate()+weekOffset*7);
  return d;
 };
-
 const duration=s=>Math.max(0,s.end-s.start);
 const mins=ms=>Math.floor(ms/60000)+"分";
 
@@ -410,8 +416,18 @@ function render(){
  let today=dayKey(now);
  let todays=sessions.filter(s=>dayKey(s.start)===today);
  let weekStart=startWeek().getTime();
- let weekly=sessions.filter(s=>s.start>=weekStart);
+let weekEnd=weekStart+7*24*60*60*1000;
+let weekly=sessions.filter(s=>s.start>=weekStart&&s.start<weekEnd);
  let active=data.active;
+ let weekStartDate=new Date(weekStart);
+let weekEndDate=new Date(weekEnd-1);
+
+$("weekLabel").textContent=
+ weekStartDate.getFullYear()+"/"+
+ (weekStartDate.getMonth()+1)+"/"+
+ weekStartDate.getDate()+" ～ "+
+ (weekEndDate.getMonth()+1)+"/"+
+ weekEndDate.getDate();
 
  $("date").textContent=new Date().toLocaleDateString("ja-JP");
  $("timer").textContent=active?fmt(now-active.start):"00:00:00";
@@ -442,16 +458,14 @@ function render(){
  $("todayTotal").textContent=mins(total(todays));
  $("weekTotal").textContent=mins(total(weekly));
 
- let days=[];
- for(let i=6;i>=0;i--){
-  let d=new Date();
-  d.setHours(0,0,0,0);
-  d.setDate(d.getDate()-i);
+let days=[];
+for(let i=0;i<7;i++){
+  let d=new Date(weekStart);
+  d.setDate(d.getDate()+i);
   let key=dayKey(d);
   let sum=total(sessions.filter(s=>dayKey(s.start)===key));
   days.push({label:(d.getMonth()+1)+"/"+d.getDate(),sum});
- }
-
+}
  $("days").innerHTML=days.map(d=>
   `<div class="row"><span>${d.label}</span><b>${mins(d.sum)}</b></div>`
  ).join("");
@@ -486,6 +500,18 @@ function render(){
  });
 }
 
+ $("prevWeek").onclick=()=>{
+ weekOffset--;
+ render();
+};
+
+$("nextWeek").onclick=()=>{
+ if(weekOffset<0){
+  weekOffset++;
+  render();
+ }
+};
+ 
 $("toggle").onclick=()=>{
  if(data.active){
   finish();
