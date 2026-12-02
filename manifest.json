@@ -1,0 +1,12 @@
+
+{
+  "name": "STUDY LOG",
+  "short_name": "STUDY LOG",
+  "description": "勉強時間を記録するアプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#17191d",
+  "theme_color": "#17191d"
+}
