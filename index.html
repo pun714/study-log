@@ -1,3 +1,5 @@
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#17191d">
 
 <style>
 *{box-sizing:border-box}
@@ -682,4 +684,11 @@ document.querySelectorAll("nav button").forEach(b=>{
 $("manualDate").value=dayKey(new Date());
 render();
 setInterval(render,1000);
+
+ if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+  });
+ }
+ 
 </script>
