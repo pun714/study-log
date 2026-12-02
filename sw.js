@@ -1,4 +1,4 @@
-const CACHE_NAME = "study-log-v5";
+const CACHE_NAME = "study-log-v6";
 
 const FILES_TO_CACHE = [
   "./",
