@@ -1,5 +1,4 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#17191d">
 
@@ -37,6 +36,14 @@ nav button.active{background:#737e8c;color:#111}
 .record:last-child{border:0}
 .record-title{font-weight:bold}
 .record-detail{font-size:12px;color:#aaa;margin:5px 0 8px}
+.week-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0}
+.week-nav button{padding:10px 8px;font-size:12px}
+#weekLabel{font-size:12px;text-align:center;color:#ddd}
+.day-card{background:#30353d;border-radius:10px;padding:13px;margin-top:12px}
+.day-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:bold;margin-bottom:8px}
+.day-total{font-size:13px;color:#c5ccd5}
+.day-subject{display:flex;justify-content:space-between;padding:7px 0;font-size:13px;color:#ccc;border-bottom:1px solid #41464f}
+.day-subject:last-child{border:0}
 </style>
 
 <div class="app">
@@ -72,23 +79,25 @@ nav button.active{background:#737e8c;color:#111}
 <div class="panel">
 <b>今日の勉強時間</b>
 <h2 id="todayTotal">0分</h2>
-<b>今週の勉強時間</b>
+<b>選択した週の勉強時間</b>
 <h2 id="weekTotal">0分</h2>
- <div class="week-nav">
-  <button id="prevWeek">← 前の週</button>
-  <span id="weekLabel"></span>
-  <button id="nextWeek">次の週 →</button>
- </div>
+
+<div class="week-nav">
+<button id="prevWeek">← 前の週</button>
+<span id="weekLabel"></span>
+<button id="nextWeek">次の週 →</button>
 </div>
+</div>
+
 <div class="panel">
-<b>日ごとの記録</b>
+<b>日ごとの科目別記録</b>
 <div id="days"></div>
 </div>
 </section>
 
 <section id="graph" class="hidden">
 <div class="panel">
-<b>教科別グラフ（今週）</b>
+<b>教科別グラフ（選択した週）</b>
 <div id="charts"></div>
 </div>
 </section>
@@ -133,50 +142,49 @@ nav button.active{background:#737e8c;color:#111}
 <div class="panel">
 <b>追加した記録の一覧</b>
 <div class="notice">手動入力・ストップウォッチの両方の記録を編集・削除できます。</div>
-
 <div id="recordList"></div>
- <div id="editPanel" class="hidden">
-  <hr>
-  <b>勉強記録を編集</b>
 
-  <div class="field">
-    <label for="editDate">日付</label>
-    <input type="date" id="editDate">
-  </div>
+<div id="editPanel" class="hidden">
+<hr>
+<b>勉強記録を編集</b>
 
-  <div class="field">
-    <label for="editSubject">教科</label>
-    <input type="text" id="editSubject">
-  </div>
+<div class="field">
+<label for="editDate">日付</label>
+<input type="date" id="editDate">
+</div>
 
-  <div class="field">
-    <label for="editStart">開始時刻</label>
-    <input type="time" id="editStart">
-  </div>
+<div class="field">
+<label for="editSubject">教科</label>
+<input type="text" id="editSubject">
+</div>
 
-  <div class="field">
-    <label for="editEnd">終了時刻</label>
-    <input type="time" id="editEnd">
-  </div>
+<div class="field">
+<label for="editStart">開始時刻</label>
+<input type="time" id="editStart">
+</div>
 
-  <div class="actions">
-    <button id="saveEdit">保存</button>
-    <button id="cancelEdit">キャンセル</button>
-  </div>
- </div>
+<div class="field">
+<label for="editEnd">終了時刻</label>
+<input type="time" id="editEnd">
+</div>
+
+<div class="actions">
+<button id="saveEdit">保存</button>
+<button id="cancelEdit">キャンセル</button>
+</div>
+</div>
 </div>
 
 <div class="panel">
 <b>データのバックアップ・復元</b>
 <div class="notice">
-勉強記録や教科一覧をファイルに保存できます。機種変更やデータ消失に備えて、定期的にバックアップしてください。
+勉強記録や教科一覧をファイルに保存できます。
 </div>
 <button class="addbtn" id="backupBtn">バックアップを保存</button>
 <button class="addbtn" id="restoreBtn">バックアップから復元</button>
 <input type="file" id="backupFile" accept=".json,application/json" style="display:none">
 </div>
 </section>
-
 </div>
 
 <script>
@@ -191,7 +199,7 @@ try{
  data={sessions:[],active:null};
 }
 if(!Array.isArray(data.sessions))data.sessions=[];
- data.sessions.forEach(s=>{
+data.sessions.forEach(s=>{
  if(!s.id)s.id="session_"+Date.now()+"_"+Math.random().toString(36).slice(2);
 });
 if(!("active" in data))data.active=null;
@@ -205,8 +213,8 @@ try{
 if(!Array.isArray(subjects))subjects=[...DEFAULT_SUBJECTS];
 
 let selected=data.active?.subject||"";
- let editingId=null;
- let weekOffset=0;
+let editingId=null;
+let weekOffset=0;
 
 const $=id=>document.getElementById(id);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
@@ -230,6 +238,7 @@ const startWeek=()=>{
  d.setDate(d.getDate()+weekOffset*7);
  return d;
 };
+
 const duration=s=>Math.max(0,s.end-s.start);
 const mins=ms=>Math.floor(ms/60000)+"分";
 
@@ -244,10 +253,10 @@ const total=arr=>arr.reduce((n,s)=>n+duration(s),0);
 function finish(){
  if(!data.active)return;
  data.sessions.push({
- ...data.active,
- id:"session_"+Date.now()+"_"+Math.random().toString(36).slice(2),
- end:Date.now()
-});
+  ...data.active,
+  id:"session_"+Date.now()+"_"+Math.random().toString(36).slice(2),
+  end:Date.now()
+ });
  data.active=null;
  save();
 }
@@ -344,15 +353,14 @@ function renderRecords(){
  const list=$("recordList");
  list.innerHTML="";
 
- const manual=data.sessions
- .sort((a,b)=>b.start-a.start);
+ const records=[...data.sessions].sort((a,b)=>b.start-a.start);
 
- if(manual.length===0){
-  list.textContent="手動で追加した記録はまだありません。";
+ if(records.length===0){
+  list.textContent="勉強記録はまだありません。";
   return;
  }
 
- manual.forEach(session=>{
+ records.forEach(session=>{
   const item=document.createElement("div");
   item.className="record";
 
@@ -371,6 +379,412 @@ function renderRecords(){
    "（"+mins(duration(session))+"）";
 
   const actions=document.createElement("div");
+  actions.className="actions";
+
+  const edit=document.createElement("button");
+  edit.textContent="編集";
+  edit.onclick=()=>editRecord(session.id);
+
+  const del=document.createElement("button");
+  del.textContent="削除";
+  del.onclick=()=>{
+   if(!confirm("この勉強記録を削除しますか？"))return;
+   data.sessions=data.sessions.filter(s=>s.id!==session.id);
+   save();
+   render();
+  };
+
+  actions.append(edit,del);
+  item.append(title,detail,actions);
+  list.appendChild(item);
+ });
+}
+
+function editRecord(id){
+ const session=data.sessions.find(s=>s.id===id);
+ if(!session)return;
+
+ editingId=id;
+ const d=new Date(session.start);
+ const e=new Date(session.end);
+
+ $("editDate").value=dayKey(d);
+ $("editSubject").value=session.subject;
+ $("editStart").value=pad(d.getHours())+":"+pad(d.getMinutes());
+ $("editEnd").value=pad(e.getHours())+":"+pad(e.getMinutes());
+ $("editPanel").classList.remove("hidden");
+}
+
+function render(){
+ let now=Date.now();
+ let sessions=allSessions();
+ let today=dayKey(now);
+ let todays=sessions.filter(s=>dayKey(s.start)===today);
+
+ let weekStart=startWeek().getTime();
+ let weekEnd=weekStart+7*24*60*60*1000;
+ let weekly=sessions.filter(s=>s.start>=weekStart&&s.start<weekEnd);
+
+ let weekStartDate=new Date(weekStart);
+ let weekEndDate=new Date(weekEnd-1);
+ let active=data.active;
+
+ $("date").textContent=new Date().toLocaleDateString("ja-JP");
+ $("timer").textContent=active?fmt(now-active.start):"00:00:00";
+ $("current").textContent=active?active.subject+" を勉強中":"計測していません";
+ $("toggle").textContent=active?"STOP":"START";
+
+ $("weekLabel").textContent=
+  weekStartDate.getFullYear()+"/"+
+  (weekStartDate.getMonth()+1)+"/"+
+  weekStartDate.getDate()+" ～ "+
+  (weekEndDate.getMonth()+1)+"/"+
+  weekEndDate.getDate();
+
+ $("nextWeek").disabled=weekOffset>=0;
+
+ renderSubjects();
+ renderManage();
+ renderManualSubjectOptions();
+ renderRecords();
+
+ let todayNames=[...new Set([...subjects,...todays.map(s=>s.subject)])];
+ let bySubject={};
+ todays.forEach(s=>bySubject[s.subject]=(bySubject[s.subject]||0)+duration(s));
+
+ $("today").innerHTML="";
+ todayNames.forEach(name=>{
+  const row=document.createElement("div");
+  row.className="row";
+  const label=document.createElement("span");
+  label.textContent=name;
+  const value=document.createElement("b");
+  value.textContent=mins(bySubject[name]||0);
+  row.append(label,value);
+  $("today").appendChild(row);
+ });
+
+ $("todayTotal").textContent=mins(total(todays));
+ $("weekTotal").textContent=mins(total(weekly));
+
+ // 選択した週の日ごとの科目別記録
+ $("days").innerHTML="";
+
+ for(let i=0;i<7;i++){
+  let d=new Date(weekStart);
+  d.setDate(d.getDate()+i);
+  let key=dayKey(d);
+
+  let daySessions=sessions.filter(s=>dayKey(s.start)===key);
+  let subjectTotals={};
+
+  daySessions.forEach(s=>{
+   subjectTotals[s.subject]=(subjectTotals[s.subject]||0)+duration(s);
+  });
+
+  let card=document.createElement("div");
+  card.className="day-card";
+
+  let heading=document.createElement("div");
+  heading.className="day-heading";
+
+  let dateLabel=document.createElement("span");
+  dateLabel.textContent=
+   (d.getMonth()+1)+"/"+d.getDate()+
+   "（"+["日","月","火","水","木","金","土"][d.getDay()]+"）";
+
+  let dayTotal=document.createElement("span");
+  dayTotal.className="day-total";
+  dayTotal.textContent="合計 "+mins(total(daySessions));
+
+  heading.append(dateLabel,dayTotal);
+  card.appendChild(heading);
+
+  let names=[...new Set([...subjects,...Object.keys(subjectTotals)])];
+
+  if(daySessions.length===0){
+   let empty=document.createElement("div");
+   empty.className="notice";
+   empty.textContent="記録なし";
+   card.appendChild(empty);
+  }else{
+   names.forEach(name=>{
+    let row=document.createElement("div");
+    row.className="day-subject";
+
+    let label=document.createElement("span");
+    label.textContent=name;
+
+    let value=document.createElement("b");
+    value.textContent=mins(subjectTotals[name]||0);
+
+    row.append(label,value);
+    card.appendChild(row);
+   });
+  }
+
+  $("days").appendChild(card);
+ }
+
+ // 週の科目別グラフ
+ let totals={};
+ weekly.forEach(s=>totals[s.subject]=(totals[s.subject]||0)+duration(s));
+
+ let graphNames=[...new Set([...subjects,...Object.keys(totals)])];
+ let max=Math.max(1,...Object.values(totals));
+
+ $("charts").innerHTML="";
+ graphNames.forEach(name=>{
+  let value=totals[name]||0;
+  const wrap=document.createElement("div");
+  wrap.style.margin="17px 0";
+
+  const row=document.createElement("div");
+  row.className="row";
+
+  const label=document.createElement("span");
+  label.textContent=name;
+
+  const amount=document.createElement("b");
+  amount.textContent=mins(value);
+
+  row.append(label,amount);
+
+  const bar=document.createElement("div");
+  bar.className="bar";
+
+  const fill=document.createElement("div");
+  fill.className="fill";
+  fill.style.width=(value/max*100)+"%";
+
+  bar.appendChild(fill);
+  wrap.append(row,bar);
+  $("charts").appendChild(wrap);
+ });
+}
+
+$("prevWeek").onclick=()=>{
+ weekOffset--;
+ render();
+};
+
+$("nextWeek").onclick=()=>{
+ if(weekOffset<0){
+  weekOffset++;
+  render();
+ }
+};
+
+$("toggle").onclick=()=>{
+ if(data.active){
+  finish();
+  render();
+ }else if(selected&&subjects.includes(selected)){
+  start(selected);
+ }else if(subjects.length){
+  switchSubject(subjects[0]);
+ }else{
+  alert("先に教科を追加してください。");
+ }
+};
+
+$("addSubject").onclick=()=>{
+ const name=prompt("追加する教科名を入力してください");
+ if(name===null)return;
+ const trimmed=name.trim();
+ if(!trimmed)return alert("教科名を入力してください。");
+ if(subjects.includes(trimmed))return alert("同じ名前の教科がすでにあります。");
+ subjects.push(trimmed);
+ saveSubjects();
+ render();
+};
+
+$("addRecord").onclick=()=>{
+ const date=$("manualDate").value;
+ const subject=$("manualSubject").value;
+ const startValue=$("manualStart").value;
+ const endValue=$("manualEnd").value;
+
+ if(!date||!subject||!startValue||!endValue){
+  alert("日付・教科・開始時刻・終了時刻を入力してください。");
+  return;
+ }
+
+ const startTime=new Date(date+"T"+startValue+":00").getTime();
+ const endTime=new Date(date+"T"+endValue+":00").getTime();
+
+ if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
+  alert("終了時刻は開始時刻より後にしてください。");
+  return;
+ }
+
+ if(endTime>Date.now()){
+  alert("未来の時刻は記録できません。");
+  return;
+ }
+
+ data.sessions.push({
+  id:"manual_"+Date.now()+"_"+Math.random().toString(36).slice(2),
+  subject,
+  start:startTime,
+  end:endTime,
+  manual:true
+ });
+
+ save();
+ $("manualDate").value=dayKey(new Date());
+ $("manualStart").value="12:00";
+ $("manualEnd").value="14:00";
+ render();
+ alert("勉強記録を追加しました！");
+};
+
+$("saveEdit").onclick=()=>{
+ const session=data.sessions.find(s=>s.id===editingId);
+ if(!session)return;
+
+ const date=$("editDate").value;
+ const subject=$("editSubject").value.trim();
+ const startValue=$("editStart").value;
+ const endValue=$("editEnd").value;
+
+ if(!date||!subject||!startValue||!endValue){
+  alert("すべての項目を入力してください。");
+  return;
+ }
+
+ const startTime=new Date(date+"T"+startValue+":00").getTime();
+ const endTime=new Date(date+"T"+endValue+":00").getTime();
+
+ if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
+  alert("終了時刻は開始時刻より後にしてください。");
+  return;
+ }
+
+ if(endTime>Date.now()){
+  alert("未来の時刻は記録できません。");
+  return;
+ }
+
+ session.subject=subject;
+ session.start=startTime;
+ session.end=endTime;
+
+ editingId=null;
+ $("editPanel").classList.add("hidden");
+
+ save();
+ render();
+ alert("記録を更新しました！");
+};
+
+$("cancelEdit").onclick=()=>{
+ editingId=null;
+ $("editPanel").classList.add("hidden");
+};
+
+$("backupBtn").onclick=()=>{
+ try{
+  const backup={
+   app:"STUDY LOG",
+   version:1,
+   createdAt:new Date().toISOString(),
+   data:data,
+   subjects:subjects
+  };
+
+  const blob=new Blob(
+   [JSON.stringify(backup,null,2)],
+   {type:"application/json"}
+  );
+
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="STUDY_LOG_backup_"+dayKey(new Date())+".json";
+  a.click();
+  URL.revokeObjectURL(url);
+
+  alert("バックアップを保存しました！");
+ }catch(e){
+  alert("バックアップに失敗しました。");
+ }
+};
+
+$("restoreBtn").onclick=()=>{
+ $("backupFile").click();
+};
+
+$("backupFile").onchange=e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+
+ const reader=new FileReader();
+
+ reader.onload=()=>{
+  try{
+   const backup=JSON.parse(reader.result);
+
+   if(
+    backup.app!=="STUDY LOG"||
+    backup.version!==1||
+    !Array.isArray(backup.subjects)||
+    !backup.data||
+    !Array.isArray(backup.data.sessions)
+   ){
+    throw new Error("形式が違います");
+   }
+
+   const validSubjects=backup.subjects.every(
+    s=>typeof s==="string"&&s.trim().length>0
+   );
+
+   const uniqueSubjects=new Set(backup.subjects);
+
+   const validSessions=backup.data.sessions.every(s=>
+    s&&
+    typeof s.subject==="string"&&
+    Number.isFinite(s.start)&&
+    Number.isFinite(s.end)&&
+    s.end>s.start&&
+    (s.manual===undefined||typeof s.manual==="boolean")
+   );
+
+   const active=backup.data.active;
+   const validActive=
+    active===null||
+    (
+     active&&
+     typeof active.subject==="string"&&
+     Number.isFinite(active.start)
+    );
+
+   if(
+    !validSubjects||
+    uniqueSubjects.size!==backup.subjects.length||
+    !validSessions||
+    !validActive
+   ){
+    throw new Error("データが正しくありません");
+   }
+
+   if(!confirm(
+    "現在の勉強記録と教科一覧を、バックアップの内容に置き換えます。\n\n復元してもよろしいですか？"
+   )){
+    e.target.value="";
+    return;
+   }
+
+   const newData={
+    sessions:backup.data.sessions,
+    active:backup.data.active
+   };
+
+   localStorage.setItem(KEY,JSON.stringify(newData));
+   localStorage.setItem(SUBJECT_KEY,JSON.stringify(backup.subjects));
+
+   data=newData;
+   subjects=[..actions=document.createElement("div");
   actions.className="actions";
 
   const edit=document.createElement("button");
