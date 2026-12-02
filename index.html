@@ -130,6 +130,35 @@ nav button.active{background:#737e8c;color:#111}
 <div class="notice">手動入力・ストップウォッチの両方の記録を編集・削除できます。</div>
 
 <div id="recordList"></div>
+ <div id="editPanel" class="hidden">
+  <hr>
+  <b>勉強記録を編集</b>
+
+  <div class="field">
+    <label for="editDate">日付</label>
+    <input type="date" id="editDate">
+  </div>
+
+  <div class="field">
+    <label for="editSubject">教科</label>
+    <input type="text" id="editSubject">
+  </div>
+
+  <div class="field">
+    <label for="editStart">開始時刻</label>
+    <input type="time" id="editStart">
+  </div>
+
+  <div class="field">
+    <label for="editEnd">終了時刻</label>
+    <input type="time" id="editEnd">
+  </div>
+
+  <div class="actions">
+    <button id="saveEdit">保存</button>
+    <button id="cancelEdit">キャンセル</button>
+  </div>
+ </div>
 </div>
 
 <div class="panel">
@@ -171,6 +200,7 @@ try{
 if(!Array.isArray(subjects))subjects=[...DEFAULT_SUBJECTS];
 
 let selected=data.active?.subject||"";
+ let editingId=null;
 
 const $=id=>document.getElementById(id);
 const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
@@ -357,31 +387,22 @@ function renderRecords(){
 }
 
 function editRecord(id){
+function editRecord(id){
  const session=data.sessions.find(s=>s.id===id);
  if(!session)return;
+
+ editingId=id;
 
  const d=new Date(session.start);
  const e=new Date(session.end);
 
- const dateValue=prompt("日付（YYYY-MM-DD）",dayKey(d));
- if(dateValue===null)return;
+ $("editDate").value=dayKey(d);
+ $("editSubject").value=session.subject;
+ $("editStart").value=pad(d.getHours())+":"+pad(d.getMinutes());
+ $("editEnd").value=pad(e.getHours())+":"+pad(e.getMinutes());
 
- const subjectValue=prompt("教科名",session.subject);
- if(subjectValue===null)return;
-
- const startValue=prompt("開始時刻（HH:MM）",pad(d.getHours())+":"+pad(d.getMinutes()));
- if(startValue===null)return;
-
- const endValue=prompt("終了時刻（HH:MM）",pad(e.getHours())+":"+pad(e.getMinutes()));
- if(endValue===null)return;
-
- if(!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)||
-    !/^\d{2}:\d{2}$/.test(startValue)||
-    !/^\d{2}:\d{2}$/.test(endValue)){
-  alert("日付または時刻の形式が正しくありません。");
-  return;
- }
-
+ $("editPanel").classList.remove("hidden");
+}
  const startTime=new Date(dateValue+"T"+startValue+":00").getTime();
  const endTime=new Date(dateValue+"T"+endValue+":00").getTime();
 
@@ -548,6 +569,51 @@ $("addRecord").onclick=()=>{
  alert("勉強記録を追加しました！");
 };
 
+ // 編集内容を保存
+$("saveEdit").onclick=()=>{
+ const session=data.sessions.find(s=>s.id===editingId);
+ if(!session)return;
+
+ const date=$("editDate").value;
+ const subject=$("editSubject").value.trim();
+ const startValue=$("editStart").value;
+ const endValue=$("editEnd").value;
+
+ if(!date||!subject||!startValue||!endValue){
+  alert("すべての項目を入力してください。");
+  return;
+ }
+
+ const startTime=new Date(date+"T"+startValue+":00").getTime();
+ const endTime=new Date(date+"T"+endValue+":00").getTime();
+
+ if(!Number.isFinite(startTime)||!Number.isFinite(endTime)||endTime<=startTime){
+  alert("終了時刻は開始時刻より後にしてください。");
+  return;
+ }
+
+ if(endTime>Date.now()){
+  alert("未来の時刻は記録できません。");
+  return;
+ }
+
+ session.subject=subject;
+ session.start=startTime;
+ session.end=endTime;
+
+ editingId=null;
+ $("editPanel").classList.add("hidden");
+
+ save();
+ render();
+ alert("記録を更新しました！");
+};
+
+// 編集をキャンセル
+$("cancelEdit").onclick=()=>{
+ editingId=null;
+ $("editPanel").classList.add("hidden");
+};
 
 // バックアップを保存
 $("backupBtn").onclick=()=>{
